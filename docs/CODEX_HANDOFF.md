@@ -83,6 +83,24 @@ Only the Cloudflare Tunnel connector is public-facing. Frontend and API ports ar
 
 ## 4. Implemented and completed
 
+### Itemized supplier debt decreases (2026-11-22)
+
+- New decrease entries use the same free-text name, quantity, unit-price, add/remove-row editor as purchases. The displayed decrease total includes a minus sign; the backend calculates the positive amount from rounded Decimal line totals and the existing signed ledger subtracts it from debt.
+- Itemized decrease lines persist through edit, audit history and settlement snapshots. Historical amount-only decreases remain readable/editable, and the API retains amount-only compatibility. Increase entries retain their amount field. No schema migration or inventory/cost-price changes; deploy frontend and API together.
+- Verification: 20 isolated SQLite supplier-ledger API tests (including four new itemized-decrease regressions), three frontend money-calculation tests, frontend production build and Python compilation pass. New regressions cover server totals/rounding, signed balances/list summaries, edit/cancel/revisions/history, settlement/undo/snapshots and invalid inputs. This change has not been exercised against live MySQL or in a browser.
+
+
+### Cancel unaudited orders from reconciliation (2026-11-22)
+
+- Replaced the “Ship nội bộ” row shortcut in the reconciliation unaudited tab with “Hủy” on desktop/mobile. Only users with `invoices.cancel` see it for created invoices; the standalone retail-orders page is unchanged.
+- Reuses the invoice-list confirmation layout, required cancellation reason and existing permission-protected cancellation API. Successful cancellation reloads reconciliation data; failures retain the dialog and reason. Stock restoration, history and settlement guards remain handled by the existing transactional service.
+
+
+### Internal shipper recall from invoice details (2026-11-14)
+
+- Staff with `shipping.manage` can open “Thu hồi” from the invoice detail Audit panel for a non-cancelled invoice assigned to an internal shipper. The confirmation identifies the shipper, accepts an optional reason, and describes the status change for delivered invoices.
+- The detail page uses the existing internal-handover recall endpoint and its settlement checks, then updates the invoice and refreshes history for users with `invoices.history`.
+
 ### Independent retail-orders permission under AHAMOVE (2026-11-08)
 
 - Added `retail_orders.manage` (“Quản lý Đơn khách lẻ (chuyển khoản và gán Khách lẻ)”) to the AHAMOVE permission group. The menu/route now require this independent permission; retail-only accounts land on `/retail-orders` after login. Existing reconciliation permission alone no longer grants this standalone menu. Administrators receive the new permission during normal startup synchronization; other roles must be explicitly granted it.
@@ -265,7 +283,7 @@ Only the Cloudflare Tunnel connector is public-facing. Frontend and API ports ar
 - Shared `DateRangePicker` has a refreshed green/white calendar, separate start/end displays, selected and hover-preview range states, today/yesterday/last-seven-days/month/all presets, separate accessible clear button, focus restoration and Escape/outside close. Desktop positioning stays inside viewport bounds; narrow screens use a fixed sheet. Existing inclusive Vietnam calendar-date calculations and onChange contract are preserved across invoice/report/shipping/supplier pages.
 - Supplier entry/edit and settlement date fields use the shared calendar in single-date mode: the entire field opens the styled calendar, selecting a day applies immediately, and today/yesterday shortcuts remain available. Supplier form and entry-list filter labels use the primary teal color; purchase description is below the item rows so entry starts with name, quantity and unit price.
 - Entry/edit supplier and kind dropdowns use `FormSelect`, matching the calendar border, icon, primary label, focus and rounded popup styles. Supplier names support accent-insensitive search; listbox options have selected/hover states and keyboard arrows/Enter/Escape/Tab. Popups are portaled to avoid modal clipping. Existing supplier/kind edit locks and form state transitions are preserved.
-- Purchase entries accept free-text item names, positive quantities (3 decimals) and prices (2 decimals). Server Decimal calculations round each line half up to cents and sum the lines. Separate positive-amount increase/decrease entries record shipping fees, returns and other adjustments. There are no product/invoice references or inventory/cost-price mutations.
+- Purchase entries accept free-text item names, positive quantities (3 decimals) and prices (2 decimals). Server Decimal calculations round each line half up to cents and sum the lines. Increase entries use a positive amount for shipping fees and other adjustments. New decrease entries use item lines like purchases (updated 2026-11-22); historical amount-only decreases remain supported. There are no product/invoice references or inventory/cost-price mutations.
 - The backend supplier balance remains the signed sum of non-cancelled, unpaid entries across all dates; optional period balances are still supported by the API. The supplier configuration screen no longer displays these amounts or date filters. The standalone entry list shows signed aggregates for its supplier/status/date filters; payment history uses inclusive `paid_on` dates. Clearing the calendar restores all dates. Selection is limited to the displayed page, resets with page/filter/supplier changes, and cannot mix suppliers for payment. Selecting all suppliers returns from payment history to the entry tab.
 - Settlement confirms whole selected entries, nets decreases, records paid-on calendar date, cash/transfer method and note, and removes these entries from outstanding debt. Zero-net offset is allowed; negative-net payment is rejected. Payment batches preserve immutable entry/line snapshots and the supplier-name snapshot. Undo requires a reason and reopens the entire batch, retaining its original snapshots/history. Paid/cancelled entries cannot be edited/cancelled directly; unpaid edits and cancellation use revision checks.
 - All mutations lock the supplier first; entry/payment locking reads refresh current rows (including item snapshots) to serialize edit/pay/undo under MySQL repeatable-read. Settlement validates supplier membership, unique selection, each revision and the expected net amount in one transaction. Audit history with actor, timestamps and before/after entry snapshots is written in the same transaction.

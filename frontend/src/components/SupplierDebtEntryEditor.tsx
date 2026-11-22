@@ -10,7 +10,7 @@ import { todayInputValue } from "../utils/format";
 const amountText = (amount: string | number) => `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(Number(amount))} ₫`;
 const emptyEntry = (supplier_id: number, kind: SupplierDebtKind): SupplierDebtEntryPayload => ({
   supplier_id, kind, entry_date: todayInputValue(), description: kind === "purchase" ? "Nhập hàng" : "", note: "", amount: "",
-  items: kind === "purchase" ? [{ name: "", quantity: "1", unit_price: "" }] : [],
+  items: kind !== "increase" ? [{ name: "", quantity: "1", unit_price: "" }] : [],
 });
 
 export function SupplierDebtEntryEditor({ suppliers, entry, defaultSupplierId = 0, onSaved, onClose, onBusyChange }: {
@@ -27,13 +27,15 @@ export function SupplierDebtEntryEditor({ suppliers, entry, defaultSupplierId = 
     onBusyChange?.(busy);
     return () => { onBusyChange?.(false); };
   }, [busy, onBusyChange]);
-  const entryTotal = entryForm.kind === "purchase" ? supplierSum(entryForm.items.map((item) => supplierLineTotal(item.quantity, item.unit_price))) : entryForm.amount || "0";
+  // Keep historical amount-only decreases editable without inventing item details.
+  const usesItems = entryForm.kind === "purchase" || (entryForm.kind === "decrease" && !(entry?.kind === "decrease" && entry.items.length === 0));
+  const entryTotal = usesItems ? supplierSum(entryForm.items.map((item) => supplierLineTotal(item.quantity, item.unit_price))) : entryForm.amount || "0";
   const modalAlert = error ? <div className="alert error" role="alert">{error}</div> : null;
   async function saveEntry(event: FormEvent) {
     event.preventDefault(); if (busy) return;
     setBusy(true); setError("");
     try {
-      const saved = await api.supplierDebts.saveEntry(entryForm.kind === "purchase" ? { ...entryForm, amount: undefined } : entryForm, entry);
+      const saved = await api.supplierDebts.saveEntry(usesItems ? { ...entryForm, amount: undefined } : entryForm, entry);
       if (!entry) setEntryForm({ ...emptyEntry(entryForm.supplier_id, entryForm.kind), entry_date: entryForm.entry_date });
       onSaved(saved);
     } catch (err) {
@@ -49,10 +51,10 @@ export function SupplierDebtEntryEditor({ suppliers, entry, defaultSupplierId = 
         <FormSelect label="Loại phiếu" icon={ReceiptText} value={entryForm.kind} disabled={!!entry || busy} options={[
           { value: "purchase", label: "Phiếu nhập hàng", description: "Nhập tên hàng, số lượng và đơn giá" },
           { value: "increase", label: "Tăng công nợ", description: "Ghi nhận phí ship và khoản phải trả thêm" },
-          { value: "decrease", label: "Giảm công nợ", description: "Ghi nhận hàng trả và khoản được giảm" },
+          { value: "decrease", label: "Giảm công nợ", description: "Nhập tên hàng, số lượng và đơn giá để giảm công nợ" },
         ]} onChange={(value) => setEntryForm({ ...emptyEntry(entryForm.supplier_id, value as SupplierDebtKind), entry_date: entryForm.entry_date })}/>
-        {entryForm.kind !== "purchase" ? <label>Số tiền<input type="number" min="0.01" max="999999999999.99" step="0.01" required value={entryForm.amount || ""} onChange={(e) => setEntryForm({ ...entryForm, amount: e.target.value })}/></label> : null}
-        {entryForm.kind === "purchase" ? <section className="span-2 supplier-line-editor" aria-label="Các mặt hàng nhập">
+        {!usesItems ? <label>Số tiền<input type="number" min="0.01" max="999999999999.99" step="0.01" required value={entryForm.amount || ""} onChange={(e) => setEntryForm({ ...entryForm, amount: e.target.value })}/></label> : null}
+        {usesItems ? <section className="span-2 supplier-line-editor" aria-label={entryForm.kind === "decrease" ? "Các mặt hàng giảm công nợ" : "Các mặt hàng nhập"}>
           {entryForm.items.map((item, index) => <div className="supplier-line" key={index}>
             <label>Tên hàng {index + 1}<input autoFocus={index === 0} required maxLength={200} value={item.name} placeholder="Nhập tên hàng" onChange={(e) => setEntryForm({ ...entryForm, items: entryForm.items.map((line, i) => i === index ? { ...line, name: e.target.value } : line) })}/></label>
             <label>Số lượng<input type="number" required min="0.001" max="99999999999.999" step="0.001" value={item.quantity} onChange={(e) => setEntryForm({ ...entryForm, items: entryForm.items.map((line, i) => i === index ? { ...line, quantity: e.target.value } : line) })}/></label>
@@ -64,7 +66,7 @@ export function SupplierDebtEntryEditor({ suppliers, entry, defaultSupplierId = 
         </section> : null}
         <label className="span-2">Nội dung<input required maxLength={500} value={entryForm.description} placeholder="Ví dụ: Nhập hàng hoặc phí ship ngày 19/10" onChange={(e) => setEntryForm({ ...entryForm, description: e.target.value })}/></label>
         <label className="span-2">Ghi chú<textarea maxLength={2000} value={entryForm.note || ""} placeholder="Ghi chú hàng trả, chất lượng, thỏa thuận..." onChange={(e) => setEntryForm({ ...entryForm, note: e.target.value })}/></label>
-        <div className="supplier-form-total span-2"><span>{entryForm.kind === "decrease" ? "Giảm công nợ" : "Tổng tiền phiếu"}</span><strong>{amountText(entryTotal)}</strong></div>
+        <div className="supplier-form-total span-2"><span>{entryForm.kind === "decrease" ? "Giảm công nợ" : "Tổng tiền phiếu"}</span><strong>{entryForm.kind === "decrease" ? "−" : ""}{amountText(entryTotal)}</strong></div>
         <div className="span-2">{modalAlert}</div><div className="form-actions span-2"><button className="secondary-button" type="button" disabled={busy} onClick={() => onClose ? onClose() : setEntryForm(emptyEntry(entryForm.supplier_id, entryForm.kind))}>{onClose ? "Đóng" : "Nhập lại"}</button><button className="primary-button" type="submit" disabled={busy || !entryForm.supplier_id || Number(entryTotal) <= 0 || Number(entryTotal) > 999999999999.99}>{busy ? "Đang lưu..." : "Lưu phiếu"}</button></div>
       </form>
   );

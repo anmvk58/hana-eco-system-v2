@@ -15,10 +15,12 @@ import {
   HandCoins,
   Truck,
   UserRound,
+  XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { useAuth } from "../auth/AuthContext";
 import { ApiError, api } from "../api/client";
 import { EmptyState } from "../components/EmptyState";
 import { DateRangePicker } from "../components/DateRangePicker";
@@ -64,6 +66,7 @@ function advanceMethodText(method: ExternalAdvanceMethod) {
 }
 
 export function OrderReconciliationPage({ retailOrdersOnly = false }: { retailOrdersOnly?: boolean }) {
+  const { hasPermission } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialToday = todayInputValue();
   const [fromDate, setFromDate] = useState(searchParams.get("from_date") ?? initialToday);
@@ -87,6 +90,10 @@ export function OrderReconciliationPage({ retailOrdersOnly = false }: { retailOr
   const [retailInvoice, setRetailInvoice] = useState<Invoice | null>(null);
   const [retailNote, setRetailNote] = useState("");
   const [retailError, setRetailError] = useState("");
+  const [cancellingInvoice, setCancellingInvoice] = useState<Invoice | null>(null);
+  const [cancelReason, setCancelReason] = useState("Khách hủy đơn");
+  const [cancelError, setCancelError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const [receiptInvoiceId, setReceiptInvoiceId] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
@@ -198,6 +205,41 @@ export function OrderReconciliationPage({ retailOrdersOnly = false }: { retailOr
     }),
     [externalRows, retailFilter, normalizedSearch],
   );
+
+  function openCancelModal(invoice: Invoice) {
+    setCancellingInvoice(invoice);
+    setCancelReason("Khách hủy đơn");
+    setCancelError("");
+  }
+
+  function closeCancelModal() {
+    if (cancelling) return;
+    setCancellingInvoice(null);
+    setCancelError("");
+  }
+
+  async function cancel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!cancellingInvoice || cancelling) return;
+    if (!cancelReason.trim()) {
+      setCancelError("Vui lòng nhập lý do hủy hóa đơn");
+      return;
+    }
+    setCancelling(true);
+    setSaving(true);
+    setCancelError("");
+    try {
+      await api.invoices.cancel(cancellingInvoice.id, cancelReason.trim());
+      setCancellingInvoice(null);
+      setToast(`Đã hủy hóa đơn ${cancellingInvoice.code}.`);
+      await load(fromDate, toDate);
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : "Không hủy được hóa đơn");
+    } finally {
+      setCancelling(false);
+      setSaving(false);
+    }
+  }
 
   function openRetail(invoice: Invoice) {
     setRetailInvoice(invoice);
@@ -354,8 +396,8 @@ export function OrderReconciliationPage({ retailOrdersOnly = false }: { retailOr
       </div>
 
       {tab === "unaudited" ? <>
-        <div className="order-reconciliation-table-wrap"><table className="data-table order-reconciliation-table"><thead><tr><th>Hóa đơn</th><th>Khách hàng</th><th>Địa chỉ</th><th>Ngày bán</th><th className="numeric">Tổng tiền</th><th>Thao tác</th></tr></thead><tbody>{visibleUnaudited.map((invoice) => <tr key={invoice.id}><td><button className="code-cell shipping-invoice-preview-button" type="button" onClick={() => setReceiptInvoiceId(invoice.id)} aria-label={`Xem hóa đơn ${invoice.code}`}>{invoice.code}</button><small>{invoice.is_paid_by_transfer ? "Đã chuyển khoản" : "Thu tiền khi giao"}</small></td><td><strong>{customerName(invoice)}</strong><small>{invoice.customer?.phone || "Không có SĐT"}</small></td><td className="order-reconciliation-address">{invoice.customer?.address || "—"}</td><td>{dateTime(invoice.sold_at)}</td><td className="numeric strong">{money(invoice.total_amount)}</td><td><div className="order-reconciliation-actions"><TransferPaymentButton invoice={invoice} unauditedOnly={retailOrdersOnly} disabled={loading || saving} onChanged={async () => { await load(); }}/><button className="primary-button compact-button" type="button" disabled={markingRetailId !== null} onClick={() => openRetail(invoice)}>{markingRetailId === invoice.id ? <LoaderCircle className="loading-spinner" size={15}/> : <Store size={15}/>}Gán Khách lẻ</button>{!retailOrdersOnly ? <Link className="secondary-button compact-button" to="/ship-management/internal-handover"><Truck size={15}/>Ship nội bộ</Link> : null}</div></td></tr>)}</tbody></table></div>
-        <div className="order-reconciliation-mobile-list">{visibleUnaudited.map((invoice) => <article className="order-reconciliation-card" key={invoice.id}><header><span><button className="code-cell shipping-invoice-preview-button" type="button" onClick={() => setReceiptInvoiceId(invoice.id)} aria-label={`Xem hóa đơn ${invoice.code}`}>{invoice.code}</button><small>{dateTime(invoice.sold_at)}</small></span><b>{money(invoice.total_amount)}</b></header><div><h3>{customerName(invoice)}</h3><p>{invoice.customer?.phone || "Không có SĐT"}</p><p>{invoice.customer?.address || "Không có địa chỉ"}</p></div><footer><TransferPaymentButton invoice={invoice} unauditedOnly={retailOrdersOnly} disabled={loading || saving} onChanged={async () => { await load(); }}/><button className="primary-button" disabled={markingRetailId !== null} onClick={() => openRetail(invoice)}><Store size={16}/>Gán Khách lẻ</button>{!retailOrdersOnly ? <Link className="secondary-button" to="/ship-management/internal-handover"><Truck size={16}/>Ship nội bộ</Link> : null}</footer></article>)}</div>
+        <div className="order-reconciliation-table-wrap"><table className="data-table order-reconciliation-table"><thead><tr><th>Hóa đơn</th><th>Khách hàng</th><th>Địa chỉ</th><th>Ngày bán</th><th className="numeric">Tổng tiền</th><th>Thao tác</th></tr></thead><tbody>{visibleUnaudited.map((invoice) => <tr key={invoice.id}><td><button className="code-cell shipping-invoice-preview-button" type="button" onClick={() => setReceiptInvoiceId(invoice.id)} aria-label={`Xem hóa đơn ${invoice.code}`}>{invoice.code}</button><small>{invoice.is_paid_by_transfer ? "Đã chuyển khoản" : "Thu tiền khi giao"}</small></td><td><strong>{customerName(invoice)}</strong><small>{invoice.customer?.phone || "Không có SĐT"}</small></td><td className="order-reconciliation-address">{invoice.customer?.address || "—"}</td><td>{dateTime(invoice.sold_at)}</td><td className="numeric strong">{money(invoice.total_amount)}</td><td><div className="order-reconciliation-actions"><TransferPaymentButton invoice={invoice} unauditedOnly={retailOrdersOnly} disabled={loading || saving} onChanged={async () => { await load(); }}/><button className="primary-button compact-button" type="button" disabled={markingRetailId !== null} onClick={() => openRetail(invoice)}>{markingRetailId === invoice.id ? <LoaderCircle className="loading-spinner" size={15}/> : <Store size={15}/>}Gán Khách lẻ</button>{!retailOrdersOnly && hasPermission("invoices.cancel") && invoice.status === "created" ? <button className="secondary-button danger-button compact-button" type="button" disabled={loading || saving} onClick={() => openCancelModal(invoice)}><XCircle size={15}/>Hủy</button> : null}</div></td></tr>)}</tbody></table></div>
+        <div className="order-reconciliation-mobile-list">{visibleUnaudited.map((invoice) => <article className="order-reconciliation-card" key={invoice.id}><header><span><button className="code-cell shipping-invoice-preview-button" type="button" onClick={() => setReceiptInvoiceId(invoice.id)} aria-label={`Xem hóa đơn ${invoice.code}`}>{invoice.code}</button><small>{dateTime(invoice.sold_at)}</small></span><b>{money(invoice.total_amount)}</b></header><div><h3>{customerName(invoice)}</h3><p>{invoice.customer?.phone || "Không có SĐT"}</p><p>{invoice.customer?.address || "Không có địa chỉ"}</p></div><footer><TransferPaymentButton invoice={invoice} unauditedOnly={retailOrdersOnly} disabled={loading || saving} onChanged={async () => { await load(); }}/><button className="primary-button" disabled={markingRetailId !== null} onClick={() => openRetail(invoice)}><Store size={16}/>Gán Khách lẻ</button>{!retailOrdersOnly && hasPermission("invoices.cancel") && invoice.status === "created" ? <button className="secondary-button danger-button" type="button" disabled={loading || saving} onClick={() => openCancelModal(invoice)}><XCircle size={16}/>Hủy</button> : null}</footer></article>)}</div>
         {!loading && visibleUnaudited.length === 0 ? <EmptyState title={search ? "Không tìm thấy đơn phù hợp" : "Không còn đơn chưa audit"} description={search ? "Hãy thử mã hóa đơn, tên, SĐT hoặc địa chỉ khác." : "Tất cả đơn hiện tại đã được phân loại."}/> : null}
       </> : tab === "retail" ? <>
         <div className="order-reconciliation-table-wrap"><table className="data-table order-reconciliation-table retail"><thead><tr><th>Hóa đơn</th><th>Khách hàng</th><th>Địa chỉ</th><th>Phân loại</th><th>Thanh toán</th><th>Ghi chú</th><th className="numeric">Số tiền</th><th>Trạng thái kiểm kê</th><th></th></tr></thead><tbody>{visibleRetail.map((row) => <tr key={row.invoice.id}><td><button className="code-cell shipping-invoice-preview-button" type="button" onClick={() => setReceiptInvoiceId(row.invoice.id)} aria-label={`Xem hóa đơn ${row.invoice.code}`}>{row.invoice.code}</button></td><td><strong>{customerName(row.invoice)}</strong>{row.invoice.customer?.phone ? <button className="order-reconciliation-phone" type="button" onClick={() => void copyPhone(row.invoice.customer?.phone)} title="Bấm để sao chép số điện thoại">{row.invoice.customer.phone}</button> : <small>Không có SĐT</small>}</td><td className="order-reconciliation-address">{row.invoice.customer?.address || "—"}</td><td><span className={`audit-source-chip ${row.invoice.audit_label || "unaudited"}`}>{auditLabelText(row.invoice)}</span></td><td>{row.invoice.is_paid_by_transfer ? <span className="payment-chip transfer"><CreditCard size={14}/>Chuyển khoản</span> : <span className="payment-chip cash"><Banknote size={14}/>Tiền mặt</span>}</td><td className="order-reconciliation-handover-note">{row.invoice.handover_note || "—"}</td><td className="numeric strong">{money(row.invoice.total_amount)}</td><td>{row.collection ? <span className="reconciliation-collected"><CheckCircle2 size={15}/><span><strong>Đã kiểm kê</strong><small>{utcDateTime(row.collection.collected_at)} · {row.collection.collected_by_name || "Hệ thống"}</small></span></span> : <span className="status-badge pending">Chờ kiểm kê</span>}</td><td className="order-reconciliation-actions-cell"><div className="order-reconciliation-actions"><TransferPaymentButton invoice={row.invoice} disabled={Boolean(row.collection) || loading || saving} onChanged={async () => { await load(); }}/>{row.collection ? <button className="secondary-button compact-button" disabled><CheckCircle2 size={15}/>Đã kiểm kê</button> : <button className="primary-button compact-button" onClick={() => openCollection(row)}><Banknote size={15}/>Đánh dấu đã thu</button>}</div></td></tr>)}</tbody></table></div>
@@ -380,6 +422,46 @@ export function OrderReconciliationPage({ retailOrdersOnly = false }: { retailOr
     {receiptInvoice ? <Modal className="shipping-invoice-preview-modal" title={`Hóa đơn ${receiptInvoice.code}`} onClose={() => setReceiptInvoiceId(null)}>
       <div className="shipping-invoice-preview-content"><InvoiceReceipt invoice={receiptInvoice}/></div>
     </Modal> : null}
+
+      {cancellingInvoice ? (
+        <Modal title="Xác nhận hủy hóa đơn" className="invoice-cancel-modal" onClose={closeCancelModal}>
+          <form className="invoice-cancel-form" onSubmit={(event) => void cancel(event)}>
+            <section className="invoice-cancel-summary">
+              <span className="invoice-cancel-summary-icon"><XCircle size={24} /></span>
+              <div>
+                <small>Hóa đơn cần hủy</small>
+                <strong>{cancellingInvoice.code}</strong>
+                <span>{cancellingInvoice.customer?.name ?? "Khách lẻ"} · {money(cancellingInvoice.total_amount)}</span>
+              </div>
+            </section>
+            {cancelError ? <div className="alert error">{cancelError}</div> : null}
+            <label className="invoice-cancel-reason">
+              <span>Lý do hủy hóa đơn</span>
+              <input
+                autoFocus
+                value={cancelReason}
+                onChange={(event) => {
+                  setCancelReason(event.target.value);
+                  setCancelError("");
+                }}
+                disabled={cancelling}
+                placeholder="Nhập lý do hủy hóa đơn"
+              />
+              <small>Lý do này sẽ được lưu vào lịch sử hóa đơn.</small>
+            </label>
+            <div className="invoice-cancel-warning">
+              <XCircle size={18} />
+              <span>Hóa đơn sau khi hủy sẽ không thể chỉnh sửa và số lượng hàng sẽ được hoàn lại kho.</span>
+            </div>
+            <div className="form-actions">
+              <button className="secondary-button" type="button" disabled={cancelling} onClick={closeCancelModal}>Hủy</button>
+              <button className="primary-button danger-confirm-button" type="submit" disabled={cancelling || !cancelReason.trim()}>
+                {cancelling ? "Đang hủy..." : "OK"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
 
     {retailInvoice ? <Modal title="Gán Khách lẻ" submitOnEnter className="order-reconciliation-modal retail-collection" onClose={() => !saving && setRetailInvoice(null)}><form className="page-stack" onSubmit={(event) => void markRetail(event)}>
       <div className="order-reconciliation-confirm-summary"><span className="order-reconciliation-customer-icon"><Store size={21}/></span><div><small>Hóa đơn</small><strong>{retailInvoice.code}</strong><p>{customerName(retailInvoice)} · {retailInvoice.customer?.phone || "Không có SĐT"}</p></div><b>{money(retailInvoice.total_amount)}</b></div>

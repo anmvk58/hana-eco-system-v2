@@ -73,6 +73,70 @@ class SupplierDebtTests(unittest.TestCase):
         payload["items"] = [{field: item[field] for field in ("name", "quantity", "unit_price")} for item in entry["items"]]
         return self.client.put(f'/api/supplier-debts/entries/{entry["id"]}', json={**payload, "expected_revision": entry["revision"], **changes})
 
+    def itemized_decrease(self, **changes):
+        return self.post("entries", dict(supplier_id=self.supplier["id"], kind="decrease", entry_date="2026-10-19",
+            description="Trả hàng", items=[dict(name="Hàng trả", quantity="2.5", unit_price="10000"),
+            dict(name="Làm tròn", quantity="0.001", unit_price="5")], **changes))
+
+    def test_itemized_decrease_server_total_balance_and_history(self):
+        self.purchase()
+        entry = self.itemized_decrease(amount="999999")
+        self.assertEqual(Decimal(entry["amount"]), Decimal("25000.01"))
+        self.assertEqual(Decimal(entry["signed_amount"]), Decimal("-25000.01"))
+        self.assertEqual(Decimal(entry["items"][1]["line_total"]), Decimal("0.01"))
+        self.assertEqual(entry["items"][0]["name"], "Hàng trả")
+        self.assertEqual(Decimal(self.balance()["outstanding_amount"]), Decimal("1974999.99"))
+        page = self.client.get(f'/api/supplier-debts/entries?supplier_id={self.supplier["id"]}').json()
+        self.assertEqual(Decimal(page["total_decrease"]), Decimal("25000.01"))
+        self.assertEqual(Decimal(page["pending_amount"]), Decimal("1974999.99"))
+        audit = self.client.get(f'/api/supplier-debts/history?supplier_id={self.supplier["id"]}&entry_id={entry["id"]}').json()
+        self.assertEqual(audit[0]["details"]["after"]["items"][0]["name"], "Hàng trả")
+
+    def test_itemized_decrease_edit_cancel_and_stale_revision(self):
+        entry = self.itemized_decrease()
+        response = self.update(entry, items=[dict(name="Hàng trả sửa", quantity="3", unit_price="2000")])
+        self.assertEqual(response.status_code, 200, response.text)
+        updated = response.json()
+        self.assertEqual(Decimal(updated["amount"]), Decimal("6000"))
+        self.assertEqual(Decimal(self.balance()["outstanding_amount"]), Decimal("-6000"))
+        self.assertEqual(self.update(entry).status_code, 409)
+        self.post(f'entries/{entry["id"]}/cancel', {"reason": "Nhập nhầm", "expected_revision": updated["revision"]}, 200)
+        self.assertEqual(Decimal(self.balance()["outstanding_amount"]), 0)
+        audit = self.client.get(f'/api/supplier-debts/history?supplier_id={self.supplier["id"]}&entry_id={entry["id"]}').json()
+        self.assertEqual([row["action"] for row in audit], ["entry_cancel", "entry_update", "entry_create"])
+        self.assertEqual(audit[1]["details"]["before"]["items"][0]["name"], "Hàng trả")
+        self.assertEqual(audit[1]["details"]["after"]["items"][0]["name"], "Hàng trả sửa")
+
+    def test_itemized_decrease_settlement_snapshots_and_undo(self):
+        purchase = self.purchase()
+        decrease = self.itemized_decrease()
+        payment = self.post("payments", self.pay_payload([purchase, decrease], "1974999.99"))
+        snapshot = next(entry for entry in payment["entries"] if entry["id"] == decrease["id"])
+        self.assertEqual(len(snapshot["items"]), len(decrease["items"]))
+        for saved, original in zip(snapshot["items"], decrease["items"]):
+            self.assertEqual(saved["name"], original["name"])
+            self.assertEqual(saved["id"], original["id"])
+            for field in ("quantity", "unit_price", "line_total"):
+                self.assertEqual(Decimal(saved[field]), Decimal(original[field]))
+        self.assertEqual(Decimal(snapshot["signed_amount"]), Decimal("-25000.01"))
+        self.assertEqual(Decimal(self.balance()["outstanding_amount"]), 0)
+        self.assertEqual(self.update(decrease).status_code, 409)
+        self.post(f'payments/{payment["id"]}/undo', {"reason": "Đối chiếu lại"}, 200)
+        self.assertEqual(Decimal(self.balance()["outstanding_amount"]), Decimal("1974999.99"))
+
+    def test_itemized_decrease_rejects_invalid_totals_and_lines(self):
+        base = dict(supplier_id=self.supplier["id"], kind="decrease", entry_date="2026-10-19", description="Trả hàng")
+        for line in [dict(name=" ", quantity="1", unit_price="1"),
+                     dict(name="Hàng", quantity="0", unit_price="1"),
+                     dict(name="Hàng", quantity="1", unit_price="-1"),
+                     dict(name="Hàng", quantity="1", unit_price="0"),
+                     dict(name="Hàng", quantity="100", unit_price="999999999999.99")]:
+            self.post("entries", {**base, "items": [line]}, 422)
+        self.post("entries", {**base, "items": []}, 422)
+        self.post("entries", {**base, "kind": "increase", "amount": "1",
+                  "items": [dict(name="Hàng", quantity="1", unit_price="1")]}, 422)
+        self.assertEqual(self.balance()["pending_count"], 0)
+
     def test_purchase_adjustments_settlement_and_undo(self):
         entry = self.purchase()
         increase = self.adjustment("increase", "80000")

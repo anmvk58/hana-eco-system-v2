@@ -139,7 +139,7 @@ def apply_content(entry, payload):
     entry.note = payload.note
     items = [SupplierDebtItem(name=item.name, quantity=item.quantity, unit_price=item.unit_price,
              line_total=(item.quantity * item.unit_price).quantize(CENT, rounding=ROUND_HALF_UP)) for item in payload.items]
-    total = sum((item.line_total for item in items), Decimal(0)) if payload.kind == "purchase" else payload.amount
+    total = sum((item.line_total for item in items), Decimal(0)) if payload.kind == "purchase" or (payload.kind == "decrease" and items) else payload.amount
     if total is None or not 0 < total <= MAX_AMOUNT:
         raise HTTPException(422, "Tổng tiền phiếu phải lớn hơn 0 và không vượt quá 999.999.999.999,99đ")
     entry.amount = total

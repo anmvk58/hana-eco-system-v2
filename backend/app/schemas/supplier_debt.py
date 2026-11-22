@@ -44,7 +44,7 @@ class DebtEntryPayload(ORMBase):
 
     @model_validator(mode="after")
     def validate_kind(self):
-        if self.kind == "purchase":
+        if self.kind == "purchase" or (self.kind == "decrease" and self.items):
             if not self.items:
                 raise ValueError("Phiếu nhập cần ít nhất một mặt hàng")
         elif self.items or self.amount is None or self.amount <= 0:
