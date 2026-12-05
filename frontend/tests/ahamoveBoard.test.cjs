@@ -13,6 +13,9 @@ const output = { exports: {} };
 function mockRequire(name) {
   if (name.endsWith('.css')) return {};
   if (name === '../api/client') return { api: {} };
+  if (name === '../components/ExternalHandoverBatchEditModal') return { ExternalHandoverBatchEditModal: () => null };
+  if (name === '../components/InvoiceReceipt') return { InvoiceReceipt: props => React.createElement('div', null, props.invoice.code) };
+  if (name === '../components/Modal') return { Modal: props => React.createElement('section', { role: 'dialog' }, props.children) };
   if (name === '../utils/format') return { money: value => `${value} VND`, numberText: value => String(value), utcDateTime: value => value };
   if (name === '../components/DateRangePicker' || name === '../components/ToastNotification') return {};
   if (name === '../components/EmptyState') return { EmptyState: props => React.createElement('div', null, props.title) };
@@ -24,11 +27,24 @@ const batch = { id: 1, code: 'BG-BOARD-001', handed_over_at: '2026-11-02', shipp
 function render(data = batch, canViewInvoice = false) {
   return renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(output.exports.AhamoveBatchColumn, { batch: data, onComplete: async () => {}, onMissingNote: () => {} })));
 }
-test('batch lists addresses as bullets and includes order count in its title', () => {
+test('batch lists invoice and customer details with addresses and order count', () => {
   const html = render();
   assert(html.includes(batch.code));
   assert(html.includes(invoice.customer.address));
+  assert(html.includes(invoice.code));
+  assert(html.includes(`aria-label="Xem hóa đơn ${invoice.code}"`));
+  assert(html.includes(invoice.customer.name));
+  assert(html.includes(invoice.customer.phone));
+  assert(html.includes(`aria-label="Sao chép SĐT ${invoice.customer.phone}"`));
+  assert(html.includes('aria-label="Đơn thứ 1"'));
+  assert(html.includes('123000đ'));
+  assert(!html.includes('COD:'));
+  assert(!html.includes('ahamove-batch-transfer'));
+  assert(html.indexOf('ahamove-batch-order-address') < html.indexOf('ahamove-batch-order-customer'));
+  assert(html.indexOf('ahamove-batch-order-customer') < html.indexOf('ahamove-batch-order-badges'));
+  assert(html.indexOf('ahamove-batch-invoice-code') < html.indexOf('ahamove-batch-amount'));
   assert(html.includes('(1 Đơn)'));
+  assert(!html.includes('Đơn thứ 2'));
   assert(html.includes('<ul>') && html.includes('<li>'));
   assert(!html.includes('<article'));
   assert(!html.includes('ahamove-batch-order"'));
@@ -51,8 +67,19 @@ test('batch badge shows created/completed independently from financial reconcili
 test('each order retains a bullet even for repeated or missing addresses', () => {
   const html = render({ ...batch, items: [...batch.items, { id: 2, is_active: true, invoice }, { id: 3, is_active: true, invoice: { ...invoice, customer: null } }] });
   assert.equal((html.match(/<li>/g) || []).length, 3);
-  assert(html.includes('Chưa có địa chỉ'));
+  assert(html.includes('Khách lẻ'));
+  assert(html.includes('<span>-</span>'));
+  assert.equal((html.match(/ahamove-batch-customer-phone/g) || []).length, 2);
   assert(html.includes('(3 Đơn)'));
+  for (const ordinal of [1, 2, 3]) assert(html.includes(`aria-label="Đơn thứ ${ordinal}"`));
+});
+
+test('transferred invoices show the full amount and CK badge with receipt preview', () => {
+  const html = render({ ...batch, items: [{ id: 1, is_active: true, invoice: { ...invoice, is_paid_by_transfer: true } }] });
+  assert(html.includes('123000đ'));
+  assert(html.includes('title="Đã chuyển khoản">CK</span>'));
+  assert(!html.includes('COD:'));
+  assert(html.includes(`aria-label="Xem hóa đơn ${invoice.code}"`));
 });
 
 test('header no longer opens a modal and inline inputs have requested placeholders', () => {

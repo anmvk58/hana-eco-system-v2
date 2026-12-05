@@ -7,12 +7,40 @@ from app.api.deps import require_permission
 from app.database import get_db
 from app.models.user import User
 from app.schemas.ahamove import AhamoveBatchComplete, AhamoveHandover
-from app.schemas.external_handover import ExternalHandoverBatchNoteUpdate, ExternalHandoverBatchRead
+from app.schemas.external_handover import ExternalHandoverBatchNoteUpdate, ExternalHandoverBatchRead, ExternalHandoverBatchUpdate
 from app.schemas.invoice import InvoiceRead
 from app.services import ship_management_service
 
 
 router = APIRouter(prefix="/ahamove", tags=["ahamove"])
+
+
+@router.get("/unaudited-invoice-by-code", response_model=InvoiceRead)
+def get_unaudited_invoice_by_code(
+    code: str,
+    _: User = Depends(require_permission("ahamove.manage")),
+    db: Session = Depends(get_db),
+):
+    return ship_management_service.get_unaudited_invoice_by_code(db, code)
+
+
+@router.get("/external-handover-batches/{batch_id}", response_model=ExternalHandoverBatchRead)
+def get_external_handover_batch(
+    batch_id: int,
+    _: User = Depends(require_permission("ahamove.manage")),
+    db: Session = Depends(get_db),
+):
+    return ship_management_service.get_batch(db, batch_id)
+
+
+@router.put("/external-handover-batches/{batch_id}", response_model=ExternalHandoverBatchRead)
+def update_external_handover_batch(
+    batch_id: int,
+    payload: ExternalHandoverBatchUpdate,
+    current_user: User = Depends(require_permission("ahamove.manage")),
+    db: Session = Depends(get_db),
+):
+    return ship_management_service.update_batch(db, batch_id, payload, current_user)
 
 
 @router.post("/external-handover-batches/{batch_id}/cancel", response_model=ExternalHandoverBatchRead)

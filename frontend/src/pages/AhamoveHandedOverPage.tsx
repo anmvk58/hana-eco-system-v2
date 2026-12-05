@@ -1,10 +1,13 @@
-import { CheckCircle2, Columns3, LoaderCircle, MapPin, PackageCheck, RefreshCw, RotateCcw, Truck } from "lucide-react";
+import { CheckCircle2, Columns3, Edit2, LoaderCircle, PackageCheck, RefreshCw, RotateCcw, Truck } from "lucide-react";
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 
+import { ExternalHandoverBatchEditModal } from "../components/ExternalHandoverBatchEditModal";
 import { api } from "../api/client";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { ToastNotification } from "../components/ToastNotification";
 import { EmptyState } from "../components/EmptyState";
+import { InvoiceReceipt } from "../components/InvoiceReceipt";
+import { Modal } from "../components/Modal";
 import type { ExternalHandoverBatch } from "../types";
 import { money, numberText, todayInputValue } from "../utils/format";
 import "./AhamoveHandedOverPage.css";
@@ -65,13 +68,18 @@ export function AhamoveBatchCompletionForm(props: CompletionProps) {
   </form>;
 }
 
-export function AhamoveBatchColumn({ batch, disabled = false, onComplete, onMissingNote, onCancel }: { batch: ExternalHandoverBatch; disabled?: boolean; onMissingNote: () => void; onCancel: (batch: ExternalHandoverBatch) => Promise<void>; onComplete: (batch: ExternalHandoverBatch, transferNote: string, cashNote: string) => Promise<void> }) {
+export function AhamoveBatchColumn({ batch, disabled = false, onComplete, onMissingNote, onCancel, onPreviewInvoice, onEdit, onCopyPhone }: { batch: ExternalHandoverBatch; disabled?: boolean; onMissingNote: () => void; onPreviewInvoice: (invoiceId: number) => void; onCopyPhone: (phone: string) => void; onEdit: (batch: ExternalHandoverBatch) => void; onCancel: (batch: ExternalHandoverBatch) => Promise<void>; onComplete: (batch: ExternalHandoverBatch, transferNote: string, cashNote: string) => Promise<void> }) {
   const items = batch.items.filter(item => item.is_active && !item.invoice.deleted_at);
   const [transferNote, setTransferNote] = useState(batch.transfer_note ?? (batch.handover_status === "completed" ? "" : numberText(batch.advance_amount)));
   const [cashNote, setCashNote] = useState(batch.cash_note || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const completed = batch.handover_status === "completed";
+
+  useEffect(() => {
+    setTransferNote(batch.transfer_note ?? (completed ? "" : numberText(batch.advance_amount)));
+    setCashNote(batch.cash_note || "");
+  }, [batch.transfer_note, batch.cash_note, batch.advance_amount, completed]);
 
   async function complete(event: FormEvent) {
     event.preventDefault();
@@ -91,10 +99,21 @@ export function AhamoveBatchColumn({ batch, disabled = false, onComplete, onMiss
       {batch.note ? <p className="ahamove-legacy-note">{batch.note}</p> : null}
       {batch.is_reconciled ? <span className="ahamove-batch-reconciled"><CheckCircle2 size={13}/>Đã kiểm kê</span> : null}
     </header>
-    <div className="ahamove-batch-addresses" role="region" aria-label={`Địa chỉ giao hàng tập ${batch.code}`} tabIndex={0}>
-      {items.length > 0 ? <ul>{items.map(({ id, invoice }) => <li key={id}><MapPin size={18} strokeWidth={2.5} aria-hidden="true"/><span>{invoice.customer?.address?.trim() || "Chưa có địa chỉ"}</span></li>)}</ul> : <EmptyState title="Không còn đơn trong tập" description="Các đơn đã được gỡ hoặc xóa khỏi danh sách."/>}
+    <div className="ahamove-batch-addresses" role="region" aria-label={`Thông tin đơn hàng tập ${batch.code}`} tabIndex={0}>
+      {items.length > 0 ? <ul>{items.map(({ id, invoice }, index) => <li key={id}>
+        <span className="ahamove-batch-order-number" aria-label={`Đơn thứ ${index + 1}`}>{index + 1}</span>
+        <div className="ahamove-batch-order-info">
+          <div className="ahamove-batch-order-address"><span>{invoice.customer?.address || "-"}</span></div>
+          <div className="ahamove-batch-order-customer"><span>{invoice.customer?.name ?? "Khách lẻ"}</span>{invoice.customer?.phone ? <><span className="ahamove-batch-customer-separator" aria-hidden="true">|</span><button type="button" className="ahamove-batch-customer-phone" title="Bấm để sao chép số điện thoại" aria-label={`Sao chép SĐT ${invoice.customer.phone}`} onClick={() => onCopyPhone(invoice.customer?.phone ?? "")}>{invoice.customer.phone}</button></> : null}</div>
+          <div className="ahamove-batch-order-badges">
+            <button className="shipping-invoice-preview-button ship-management-order-code ahamove-batch-invoice-code" type="button" onClick={() => onPreviewInvoice(invoice.id)} aria-label={`Xem hóa đơn ${invoice.code}`}>{invoice.code}</button>
+            <span className="ahamove-batch-amount">{numberText(invoice.total_amount).replace(/,/g, ".")}đ</span>
+            {invoice.is_paid_by_transfer ? <span className="ahamove-batch-transfer" title="Đã chuyển khoản">CK</span> : null}
+          </div>
+        </div>
+      </li>)}</ul> : <EmptyState title="Không còn đơn trong tập" description="Các đơn đã được gỡ hoặc xóa khỏi danh sách."/>}
     </div>
-    <footer className="ahamove-batch-footer"><button type="button" className="secondary-button danger-button" disabled={disabled || saving || batch.is_reconciled || batch.status !== "active"} title={batch.is_reconciled ? "Tập đã kiểm kê và nhận tiền, không thể hủy" : "Hủy bàn giao và đưa các đơn về trạng thái chưa audit"} aria-label={`Hủy tập ${batch.code}`} onClick={() => void onCancel(batch)}><RotateCcw size={16}/>Hủy</button></footer>
+    <footer className="ahamove-batch-footer"><button type="button" className="secondary-button" disabled={disabled || saving || batch.is_reconciled || batch.status !== "active"} title={batch.is_reconciled ? "Tập đã kiểm kê và nhận tiền, không thể chỉnh sửa" : "Chỉnh sửa đơn và tiền thực tế"} aria-label={`Chỉnh sửa tập ${batch.code}`} onClick={() => onEdit(batch)}><Edit2 size={16}/>Chỉnh sửa</button><button type="button" className="secondary-button danger-button" disabled={disabled || saving || batch.is_reconciled || batch.status !== "active"} title={batch.is_reconciled ? "Tập đã kiểm kê và nhận tiền, không thể hủy" : "Hủy bàn giao và đưa các đơn về trạng thái chưa audit"} aria-label={`Hủy tập ${batch.code}`} onClick={() => void onCancel(batch)}><RotateCcw size={16}/>Hủy</button></footer>
   </section>;
 }
 
@@ -103,6 +122,8 @@ export function AhamoveHandedOverPage() {
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [batches, setBatches] = useState<ExternalHandoverBatch[]>([]);
+  const [editingBatchId, setEditingBatchId] = useState<number | null>(null);
+  const [receiptInvoiceId, setReceiptInvoiceId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | "completed" | "created">("created");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -155,7 +176,35 @@ export function AhamoveHandedOverPage() {
     } finally { setSavingBatchId(null); }
   }
 
+  async function copyPhone(phone: string) {
+    if (!phone) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(phone);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = phone;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        const previousFocus = document.activeElement;
+        document.body.appendChild(input);
+        try {
+          input.focus();
+          input.select();
+          if (!document.execCommand("copy")) throw new Error("Không sao chép được");
+        } finally {
+          input.remove();
+          if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
+        }
+      }
+      setToast({ title: "Đã sao chép SĐT", message: phone, variant: "success" });
+    } catch {
+      setToast({ title: "Không sao chép được SĐT", message: "Vui lòng thử lại.", variant: "warning" });
+    }
+  }
+
   const visibleBatches = batches.filter(batch => statusFilter === "all" || (batch.handover_status || "created") === statusFilter);
+  const receiptInvoice = visibleBatches.flatMap(batch => batch.items).find(item => item.is_active && !item.invoice.deleted_at && item.invoice.id === receiptInvoiceId)?.invoice;
   const orderCount = visibleBatches.reduce((sum, batch) => sum + batch.items.filter(item => item.is_active && !item.invoice.deleted_at).length, 0);
   return <div className="page-stack ahamove-handed-over-page">
     <section className="toolbar ahamove-board-toolbar">
@@ -167,7 +216,15 @@ export function AhamoveHandedOverPage() {
     </section>
     {error ? <div role="alert" className="alert error">{error}</div> : null}
     <small className="ahamove-board-hint">Kéo ngang để xem các tập · Cuộn trong mỗi cột để xem đơn</small>
-    {loading ? <EmptyState title="Đang tải các tập đơn đã bàn giao..."/> : visibleBatches.length === 0 ? <EmptyState title={statusFilter === "created" ? "Không có tập bàn giao Tạo mới" : statusFilter === "completed" ? "Chưa có tập bàn giao Hoàn thành" : "Chưa có tập đơn đã bàn giao"} description={error ? "Hãy thử làm mới danh sách." : "Không có tập bàn giao phù hợp với trạng thái và khoảng ngày đã chọn."}/> : <div className="ahamove-batch-board" role="region" aria-label="Các tập đơn đã bàn giao" tabIndex={0}>{visibleBatches.map(batch => <AhamoveBatchColumn key={`${batch.id}:${batch.completed_at || "created"}`} batch={batch} disabled={savingBatchId !== null} onComplete={completeBatch} onCancel={cancelBatch} onMissingNote={() => setToast({ title: "Chưa có ghi chú", message: "Vui lòng nhập ghi chú Chuyển khoản hoặc Tiền mặt", variant: "warning" })}/>)}</div>}
+    {loading ? <EmptyState title="Đang tải các tập đơn đã bàn giao..."/> : visibleBatches.length === 0 ? <EmptyState title={statusFilter === "created" ? "Không có tập bàn giao Tạo mới" : statusFilter === "completed" ? "Chưa có tập bàn giao Hoàn thành" : "Chưa có tập đơn đã bàn giao"} description={error ? "Hãy thử làm mới danh sách." : "Không có tập bàn giao phù hợp với trạng thái và khoảng ngày đã chọn."}/> : <div className="ahamove-batch-board" role="region" aria-label="Các tập đơn đã bàn giao" tabIndex={0}>{visibleBatches.map(batch => <AhamoveBatchColumn key={`${batch.id}:${batch.updated_at}:${batch.completed_at || "created"}`} batch={batch} disabled={savingBatchId !== null || editingBatchId !== null} onComplete={completeBatch} onCancel={cancelBatch} onPreviewInvoice={setReceiptInvoiceId} onCopyPhone={phone => void copyPhone(phone)} onEdit={batch => setEditingBatchId(batch.id)} onMissingNote={() => setToast({ title: "Chưa có ghi chú", message: "Vui lòng nhập ghi chú Chuyển khoản hoặc Tiền mặt", variant: "warning" })}/>)}</div>}
+    {editingBatchId !== null ? <ExternalHandoverBatchEditModal key={editingBatchId} batchId={editingBatchId} batchApi={api.ahamove} onClose={() => setEditingBatchId(null)} onSaved={updated => {
+      setBatches(current => current.map(batch => batch.id === updated.id ? updated : batch));
+      setEditingBatchId(null);
+      setToast({ title: "Đã cập nhật tập bàn giao", message: "Danh sách đơn và tiền thực tế đã được lưu.", variant: "success" });
+    }}/> : null}
+    {receiptInvoice ? <Modal className="shipping-invoice-preview-modal" title={`Hóa đơn ${receiptInvoice.code}`} onClose={() => setReceiptInvoiceId(null)}>
+      <div className="shipping-invoice-preview-content"><InvoiceReceipt invoice={receiptInvoice}/></div>
+    </Modal> : null}
     {toast ? <ToastNotification {...toast} onClose={() => setToast(null)}/> : null}
   </div>;
 }

@@ -422,6 +422,8 @@ def update_batch(db: Session, batch_id: int, payload: ExternalHandoverBatchUpdat
         batch.advance_method = payload.external_handoff.advance_method
         batch.transfer_amount = payload.external_handoff.transfer_amount
         batch.cash_amount = payload.external_handoff.cash_amount
+        batch.transfer_note = f"{batch.transfer_amount:,.2f}".rstrip("0").rstrip(".")
+        batch.cash_note = f"{batch.cash_amount:,.2f}".rstrip("0").rstrip(".")
         batch.shipping_fee = payload.external_handoff.shipping_fee
         batch.advance_amount = advance_amount
         batch.updated_by_user_id = current_user.id

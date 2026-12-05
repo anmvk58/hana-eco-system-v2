@@ -83,6 +83,19 @@ Only the Cloudflare Tunnel connector is public-facing. Frontend and API ports ar
 
 ## 4. Implemented and completed
 
+### Shared external handover batch editor (2026-12-05)
+
+- The existing Ship Ngoai batch-edit popup is now extracted into ExternalHandoverBatchEditModal and shared by /ship-management/external-batches and /ahamove/handed-over. Both screens use the original summary cards, two-column invoice/finance workspace, code scan/add, removal controls, shipping fee, a fixed combined transfer/cash method and both editable payment fields. Removed the separate AHAMOVE editor and its styles. AHAMOVE retains compact Edit/Cancel actions and updates its column after saving.
+- The shared editor fixes the method to mixed, always displays both amounts, defaults transfer to calculated COD minus shipping until manually edited, and preserves saved transfer overrides on reopen. Saving updates numeric actual amounts and the board transfer/cash text together in the existing transaction; the board refreshes those fields from returned data. Batch-edit mixed amounts allow either or both components to be zero, retain nonnegative validation, and do not alter initial-handover validation. No schema migration.
+- Each caller passes its permission-scoped API adapter. New AHAMOVE-authorized detail, code lookup and update routes reuse the existing service; no shipping.manage permission is required for AHAMOVE users. Cancelled/reconciled locks and transactional membership/finance/history behavior remain unchanged. Load/save errors appear inside the shared dialog and save failures retain the draft. Deploy frontend/API together; no schema change.
+- Verification: frontend build, 18 frontend board/shared-editor tests, seven isolated SQLite API tests, and Python compilation pass. Coverage includes add by code, removal, actual money, draft retention, AHAMOVE-only access, denial, reconciliation/cancellation locks and rollback. Read-only Docker checks verified the detail route; live batches were not edited for QA. Browser visual QA was not performed.
+
+### Customer details on AHAMOVE handed-over orders (2026-12-05)
+
+- Each order on the AHAMOVE handed-over board follows the supplied reference: orange ordinal marker on the left, secondary-colored address first, customer name plus blue phone separated by a vertical bar second, and compact badges last (invoice code first, order total next, optional purple CK) on a white list background. Ordinals restart at 1 in each batch after inactive/deleted items are excluded. Compact row padding/gaps, 12px customer/phone text and 26px badges fit more orders in each column. Long content and badges wrap within existing column/mobile widths. Missing customers show “Khách lẻ”, omit the phone/separator, and use “-” for the address.
+- The amount badge uses bold text and always shows the full invoice total without a COD prefix. Phone numbers are keyboard-accessible copy buttons with clipboard fallback and success/failure feedback. Transferred invoices additionally show a purple CK badge. Invoice-code buttons retain the shared receipt-preview popup. Existing batch editor and completion/cancellation actions remain unchanged.
+- Verification: frontend production build and 19 board/shared-editor tests pass, including order numbering, content order, missing customer details, and full amounts and the CK badge for transferred invoices. Browser visual verification was not performed.
+
 ### Itemized supplier debt decreases (2026-11-22)
 
 - New decrease entries use the same free-text name, quantity, unit-price, add/remove-row editor as purchases. The displayed decrease total includes a minus sign; the backend calculates the positive amount from rounded Decimal line totals and the existing signed ledger subtracts it from debt.

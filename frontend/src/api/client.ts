@@ -199,6 +199,10 @@ export const api = {
     markDelivered: (invoiceId: number) => request<Invoice>(`/shipping/invoices/${invoiceId}/delivered`, { method: "POST" }),
   },
   ahamove: {
+    unauditedInvoiceByCode: (code: string) => request<Invoice>("/ahamove/unaudited-invoice-by-code", {}, { code }),
+    externalBatch: (id: number) => request<ExternalHandoverBatch>(`/ahamove/external-handover-batches/${id}`),
+    updateExternalBatch: (id: number, payload: ExternalHandoverBatchUpdatePayload) =>
+      request<ExternalHandoverBatch>(`/ahamove/external-handover-batches/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
     cancelBatch: (id: number) =>
       request<ExternalHandoverBatch>(`/ahamove/external-handover-batches/${id}/cancel`, { method: "POST" }),
     completeBatch: (id: number, transferNote: string, cashNote: string, expectedNote: string | null) =>

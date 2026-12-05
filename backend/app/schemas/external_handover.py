@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.models.enums import ExternalAdvanceMethod, ExternalHandoverBatchStatus
 from app.schemas.common import ORMBase
@@ -21,9 +21,18 @@ class ExternalHandoverBatchNoteUpdate(ORMBase):
         return value.strip() or None
 
 
+class ExternalHandoverBatchFinanceUpdate(ExternalHandoffCreate):
+    @model_validator(mode="after")
+    def validate_amounts(self):
+        # The editor always exposes both methods; either amount may be zero.
+        if self.advance_method == ExternalAdvanceMethod.mixed:
+            return self
+        return super().validate_amounts()
+
+
 class ExternalHandoverBatchUpdate(ORMBase):
     invoice_ids: list[int] = Field(min_length=1, max_length=100)
-    external_handoff: ExternalHandoffCreate
+    external_handoff: ExternalHandoverBatchFinanceUpdate
 
 
 class ExternalHandoverBatchItemRead(ORMBase):
