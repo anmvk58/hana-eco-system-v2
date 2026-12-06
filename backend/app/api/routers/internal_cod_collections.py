@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_permission
 from app.database import get_db
 from app.models.user import User
+from app.schemas.invoice import InvoiceRead
 from app.schemas.internal_cod_collection import (
     InternalCodCollectionCreate,
     InternalCodCollectionSessionRead,
@@ -15,6 +16,15 @@ from app.services import internal_cod_collection_service
 
 
 router = APIRouter(prefix="/internal-cod-collections", tags=["internal-cod-collections"])
+
+
+@router.get("/invoices/{invoice_id}/receipt", response_model=InvoiceRead)
+def get_invoice_receipt(
+    invoice_id: int,
+    _: User = Depends(require_permission("internal_cod_collections.manage")),
+    db: Session = Depends(get_db),
+):
+    return internal_cod_collection_service.get_invoice_receipt(db, invoice_id)
 
 
 @router.get("/summary", response_model=list[InternalCodShipperSummaryRead])

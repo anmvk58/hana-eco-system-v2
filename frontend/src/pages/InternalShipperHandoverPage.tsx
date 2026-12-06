@@ -6,7 +6,7 @@ import { ApiError, api } from "../api/client";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { EmptyState } from "../components/EmptyState";
 import { Modal } from "../components/Modal";
-import { InvoiceReceipt } from "../components/InvoiceReceipt";
+import { InvoiceReceiptModal } from "../components/InvoiceReceiptModal";
 import { ToastNotification } from "../components/ToastNotification";
 import type { InternalShipperAssignment, Invoice, Shipper } from "../types";
 import { money, normalizeInvoiceCodeSearch, numberText, todayInputValue, utcDateTime } from "../utils/format";
@@ -292,9 +292,7 @@ export function InternalShipperHandoverPage() {
       <label>Lý do thu hồi<textarea maxLength={500} value={recallReason} onChange={(event) => setRecallReason(event.target.value)} placeholder="Ví dụ: Giao nhầm shipper, khách đổi phương thức nhận..."/></label>
       <div className="form-actions"><button className="secondary-button" type="button" disabled={submitting} onClick={() => setRecalling(null)}>Hủy</button><button className="secondary-button danger-button" type="submit" disabled={submitting}>{submitting ? <LoaderCircle className="loading-spinner" size={17}/> : <RotateCcw size={17}/>}Xác nhận thu hồi</button></div>
     </form></Modal> : null}
-    {receiptInvoice ? <Modal className="shipping-invoice-preview-modal" title={`Hóa đơn ${receiptInvoice.code}`} onClose={() => setReceiptInvoiceId(null)}>
-      <div className="shipping-invoice-preview-content"><InvoiceReceipt invoice={receiptInvoice}/></div>
-    </Modal> : null}
+    {receiptInvoice ? <InvoiceReceiptModal invoice={receiptInvoice} onClose={() => setReceiptInvoiceId(null)}/> : null}
     {toast ? <ToastNotification title={toast.title} message={toast.message} variant={toast.variant} duration={3600} onClose={() => setToast(null)}/> : null}
   </div>;
 }

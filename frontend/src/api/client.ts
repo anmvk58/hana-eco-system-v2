@@ -242,6 +242,7 @@ export const api = {
     update: (notes: string[]) => request<{ notes: string[] }>("/payment-note-settings", { method: "PUT", body: JSON.stringify({ notes }) }),
   },
   internalCodCollections: {
+    invoiceReceipt: (id: number) => request<Invoice>(`/internal-cod-collections/invoices/${id}/receipt`),
     summary: (collectionDate?: string) =>
       request<InternalCodShipperSummary[]>("/internal-cod-collections/summary", {}, { collection_date: collectionDate }),
     sessions: (fromDate?: string, toDate?: string, shipperId?: number) =>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { EmptyState } from "../components/EmptyState";
-import { InvoiceReceipt } from "../components/InvoiceReceipt";
+import { InvoiceReceiptModal } from "../components/InvoiceReceiptModal";
 import { Modal } from "../components/Modal";
 import { StatusBadge } from "../components/StatusBadge";
 import { ToastNotification } from "../components/ToastNotification";
@@ -193,11 +193,7 @@ export function ShippingReceivedPage() {
       {!loading && !error && filteredInvoices.length === 0 ? <EmptyState title="Không có đơn phù hợp" description="Không có đơn nào khớp trạng thái và khoảng ngày đã chọn."/> : null}
       {loading ? <EmptyState title="Đang tải đơn đã nhận"/> : null}
     </section>
-    {receiptInvoice ? <Modal className="shipping-invoice-preview-modal" title={`Hóa đơn ${receiptInvoice.code}`} onClose={() => setReceiptInvoiceId(null)}>
-      <div className="shipping-invoice-preview-content">
-        <InvoiceReceipt invoice={receiptInvoice}/>
-      </div>
-    </Modal> : null}
+    {receiptInvoice ? <InvoiceReceiptModal invoice={receiptInvoice} onClose={() => setReceiptInvoiceId(null)}/> : null}
     {deliveryConfirmation ? <Modal title="Xác nhận đã giao hàng" onClose={() => setDeliveryConfirmation(null)}>
       <div className="delivery-confirmation">
         <p>Bạn có chắc chắn muốn đánh dấu đơn <strong>{deliveryConfirmation.code}</strong> là đã giao?</p>

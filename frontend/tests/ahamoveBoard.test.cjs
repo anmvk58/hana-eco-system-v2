@@ -12,6 +12,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 const output = { exports: {} };
 function mockRequire(name) {
   if (name.endsWith('.css')) return {};
+  if (name === '../components/InvoiceReceiptModal') return { InvoiceReceiptModal: () => null };
   if (name === '../api/client') return { api: {} };
   if (name === '../components/ExternalHandoverBatchEditModal') return { ExternalHandoverBatchEditModal: () => null };
   if (name === '../components/InvoiceReceipt') return { InvoiceReceipt: props => React.createElement('div', null, props.invoice.code) };

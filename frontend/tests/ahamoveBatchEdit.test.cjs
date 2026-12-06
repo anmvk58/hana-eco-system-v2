@@ -37,6 +37,7 @@ async function setup({ reconciled = false, saveError = false, detailChanges = {}
       return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }];
     }, useEffect: fn => { if (!loaded) { effect = fn; loaded = true; } } };
     if (name === '../utils/format') return { money: String, numberText: String, normalizeInvoiceCodeSearch: value => value.trim(), formatNumberInput: String, normalizeNumberInput: value => value.replace(/,/g, '') };
+    if (name === './InvoicePreviewButton') return { InvoicePreviewButton: props => React.createElement('span', null, props.invoice.code) };
     if (name === './Modal') return { Modal: () => null };
     return require(name);
   }

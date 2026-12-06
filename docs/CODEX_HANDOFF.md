@@ -83,6 +83,13 @@ Only the Cloudflare Tunnel connector is public-facing. Frontend and API ports ar
 
 ## 4. Implemented and completed
 
+### Invoice-detail links in receipt preview modals (2026-12-06)
+
+- All six receipt-preview callers (reconciliation/retail orders, AHAMOVE handover/handed-over, general/internal shipper handover and received deliveries) now reuse InvoiceReceiptModal. Its header invoice code links to /invoices/:id in a new tab with noopener/noreferrer for users with invoices.view. Users without that permission retain the existing read-only preview; no permissions or API authorization change. The popup stays open and uses the same shared Modal close/Escape behavior. Printed receipts are unchanged.
+- Session-level invoice codes open the bill popup first, including external reconciliation (desktop/mobile), external batch detail/edit, active internal COD collection and collection-history sessions. InvoicePreviewButton uses a body portal so the bill appears above the session dialog and closing it preserves the session draft. Only the invoice code in the bill header opens details in a new tab. External sessions reuse their full invoice snapshots; internal COD loads the bill through a scoped, permission-protected receipt endpoint that rejects unrelated/deleted invoices without granting invoices.view.
+- Verification of session previews: frontend build and 25 focused preview/board/editor tests pass; six isolated internal COD history/API tests cover permission denial, COD-only bill access, historical membership and unrelated/deleted invoice rejection. Python compilation and diff checks pass. Browser visual QA was not performed. Deploy API and frontend together for internal COD previews.
+- Modal accepts optional titleContent while retaining its plain-text accessible title. Verification: frontend production build, 22 focused frontend tests and diff checks pass; tests cover the detail URL, new-tab attributes, permission gating, preview contents and close callback. Browser visual verification was not performed.
+
 ### Provision internal shipper profiles from user administration (2026-12-06)
 
 - Creating a user or assigning the built-in internal-shipper role now provisions the linked Shipper profile within the user-save transaction. Explicit account activation changes synchronize the existing profile status. Profile IDs and delivery history are retained; ordinary user edits do not reactivate a paused profile.

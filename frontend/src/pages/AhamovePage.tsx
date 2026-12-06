@@ -7,8 +7,7 @@ import "./AhamovePage.css";
 import { ApiError, api } from "../api/client";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { EmptyState } from "../components/EmptyState";
-import { InvoiceReceipt } from "../components/InvoiceReceipt";
-import { Modal } from "../components/Modal";
+import { InvoiceReceiptModal } from "../components/InvoiceReceiptModal";
 import { ToastNotification } from "../components/ToastNotification";
 import { TransferPaymentButton } from "../components/TransferPaymentButton";
 import type { Invoice, AhamoveHandoverPayload } from "../types";
@@ -227,9 +226,7 @@ export function AhamovePage() {
       </div>
     </section>
 
-    {receiptInvoice ? <Modal className="shipping-invoice-preview-modal" title={`Hóa đơn ${receiptInvoice.code}`} onClose={() => setReceiptInvoiceId(null)}>
-      <div className="shipping-invoice-preview-content"><InvoiceReceipt invoice={receiptInvoice}/></div>
-    </Modal> : null}
+    {receiptInvoice ? <InvoiceReceiptModal invoice={receiptInvoice} onClose={() => setReceiptInvoiceId(null)}/> : null}
 
     {toast ? <ToastNotification title={toast.title} message={toast.message} variant={toast.variant} duration={3600} onClose={() => setToast(null)}/> : null}
   </div>;

@@ -6,8 +6,7 @@ import { api } from "../api/client";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { ToastNotification } from "../components/ToastNotification";
 import { EmptyState } from "../components/EmptyState";
-import { InvoiceReceipt } from "../components/InvoiceReceipt";
-import { Modal } from "../components/Modal";
+import { InvoiceReceiptModal } from "../components/InvoiceReceiptModal";
 import type { ExternalHandoverBatch } from "../types";
 import { money, numberText, todayInputValue } from "../utils/format";
 import "./AhamoveHandedOverPage.css";
@@ -222,9 +221,7 @@ export function AhamoveHandedOverPage() {
       setEditingBatchId(null);
       setToast({ title: "Đã cập nhật tập bàn giao", message: "Danh sách đơn và tiền thực tế đã được lưu.", variant: "success" });
     }}/> : null}
-    {receiptInvoice ? <Modal className="shipping-invoice-preview-modal" title={`Hóa đơn ${receiptInvoice.code}`} onClose={() => setReceiptInvoiceId(null)}>
-      <div className="shipping-invoice-preview-content"><InvoiceReceipt invoice={receiptInvoice}/></div>
-    </Modal> : null}
+    {receiptInvoice ? <InvoiceReceiptModal invoice={receiptInvoice} onClose={() => setReceiptInvoiceId(null)}/> : null}
     {toast ? <ToastNotification {...toast} onClose={() => setToast(null)}/> : null}
   </div>;
 }

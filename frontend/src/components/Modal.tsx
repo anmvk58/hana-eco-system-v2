@@ -5,12 +5,14 @@ const openModals: symbol[] = [];
 
 export function Modal({
   title,
+  titleContent,
   children,
   onClose,
   className = "",
   submitOnEnter = false,
 }: {
   title: string;
+  titleContent?: ReactNode;
   children: ReactNode;
   onClose: () => void;
   className?: string;
@@ -71,7 +73,7 @@ export function Modal({
     <div className="modal-backdrop" role="presentation">
       <section ref={panelRef} tabIndex={-1} className={`modal-panel${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal-header">
-          <h2>{title}</h2>
+          <h2>{titleContent ?? title}</h2>
           <button className="icon-button" type="button" onClick={onClose} aria-label="Đóng">
             <X size={18} />
           </button>

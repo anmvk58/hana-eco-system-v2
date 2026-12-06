@@ -6,7 +6,7 @@ import { ApiError, api } from "../api/client";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { EmptyState } from "../components/EmptyState";
 import { Modal } from "../components/Modal";
-import { InvoiceReceipt } from "../components/InvoiceReceipt";
+import { InvoiceReceiptModal } from "../components/InvoiceReceiptModal";
 import { ToastNotification } from "../components/ToastNotification";
 import { TransferPaymentButton } from "../components/TransferPaymentButton";
 import type { ExternalAdvanceMethod, Invoice, ShipHandoverPayload } from "../types";
@@ -294,9 +294,7 @@ export function ShipManagementPage() {
         <div className="form-actions handover-form-actions span-2"><button className="secondary-button" type="button" disabled={submitting} onClick={() => setModalOpen(false)}>Hủy</button><button className="primary-button" type="submit" disabled={submitting}>{submitting ? <LoaderCircle className="loading-spinner" size={17}/> : kind === "retail" ? <Store size={17}/> : <Truck size={17}/>}Xác nhận bàn giao</button></div>
       </form>
     </Modal> : null}
-    {receiptInvoice ? <Modal className="shipping-invoice-preview-modal" title={`Hóa đơn ${receiptInvoice.code}`} onClose={() => setReceiptInvoiceId(null)}>
-      <div className="shipping-invoice-preview-content"><InvoiceReceipt invoice={receiptInvoice}/></div>
-    </Modal> : null}
+    {receiptInvoice ? <InvoiceReceiptModal invoice={receiptInvoice} onClose={() => setReceiptInvoiceId(null)}/> : null}
     {toast ? <ToastNotification title={toast.title} message={toast.message} variant={toast.variant} duration={3600} onClose={() => setToast(null)}/> : null}
   </div>;
 }

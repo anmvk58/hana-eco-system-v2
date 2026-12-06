@@ -16,6 +16,18 @@ from app.schemas.internal_cod_collection import InternalCodCollectionCreate
 from app.services.time_service import VIETNAM_TIMEZONE, vietnam_day_utc_bounds, vietnam_date_conditions
 
 
+def get_invoice_receipt(db: Session, invoice_id: int) -> Invoice:
+    collected = exists(select(InternalCodCollectionItem.id).where(InternalCodCollectionItem.invoice_id == Invoice.id))
+    eligible = db.scalar(select(Invoice.id).where(
+        Invoice.id == invoice_id, Invoice.deleted_at.is_(None),
+        (Invoice.audit_label == InvoiceAuditLabel.internal_shipper) | collected,
+    ))
+    if eligible is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn thu tiền ship nội bộ")
+    from app.services import invoice_service
+    return invoice_service.get_invoice(db, invoice_id)
+
+
 def pending_invoice_conditions():
     already_collected = exists(
         select(InternalCodCollectionItem.id).where(InternalCodCollectionItem.invoice_id == Invoice.id)

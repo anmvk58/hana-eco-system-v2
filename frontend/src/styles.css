@@ -1113,6 +1113,8 @@ textarea {
 .modal-panel.shipping-invoice-preview-modal { border-radius: 12px; display: flex; flex-direction: column; max-width: 400px; overflow: hidden; width: min(400px, 100%); }
 .shipping-invoice-preview-modal .modal-header { background: #f8fbfa; flex: 0 0 auto; gap: 8px; padding: 4px 10px; }
 .shipping-invoice-preview-modal .modal-header h2 { font-size: 13px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+.invoice-preview-detail-link { color: var(--teal); text-decoration: underline; text-underline-offset: 2px; }
+.invoice-preview-detail-link:hover { color: var(--secondary); }
 .shipping-invoice-preview-modal .modal-header .icon-button { flex: 0 0 28px; height: 28px; min-height: 28px; padding: 4px; width: 28px; }
 .shipping-invoice-preview-content { background: var(--soft); min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 12px; }
 .shipping-invoice-preview-content .receipt-k80 { max-width: 100%; overflow-wrap: anywhere; }
