@@ -83,6 +83,12 @@ Only the Cloudflare Tunnel connector is public-facing. Frontend and API ports ar
 
 ## 4. Implemented and completed
 
+### Independent internal-shipping recall permission (2026-12-06)
+
+- Added shipping.recall (Thu hồi đơn ship nội bộ) to the permission catalog. Invoice detail and the existing recall endpoint accept shipping.recall OR shipping.manage, preserving existing managers. Menu and route guards still require shipping.manage, so recall-only users do not gain shipping-management navigation, handover or list endpoints. Recall settlement guards and invoice/history transactions remain unchanged.
+- Deploy frontend/API together and restart the API to synchronize the permission catalog. Assign the new permission through a dedicated role rather than granting shipping.manage. No schema migration or automatic grants to existing non-admin roles. On local Docker only, hanafarm received a separate recall-only role while its existing Saller role and other accounts were preserved; shipping.manage remains absent. Production requires the same scoped role assignment after deployment. No live orders were recalled for QA.
+- Verification: frontend build, seven focused detail/navigation tests, all 31 isolated access-control API tests, Python compilation and diff checks pass. New API coverage verifies recall-only access, shipping-list denial, live revocation and COD settlement locks.
+
 ### Invoice-detail links in receipt preview modals (2026-12-06)
 
 - All six receipt-preview callers (reconciliation/retail orders, AHAMOVE handover/handed-over, general/internal shipper handover and received deliveries) now reuse InvoiceReceiptModal. Its header invoice code links to /invoices/:id in a new tab with noopener/noreferrer for users with invoices.view. Users without that permission retain the existing read-only preview; no permissions or API authorization change. The popup stays open and uses the same shared Modal close/Escape behavior. Printed receipts are unchanged.

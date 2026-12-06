@@ -30,6 +30,13 @@ test('shipping management does not expose COD navigation', () => {
   assert(!html.includes('Thu tiền Ship Nội Bộ'));
   assert(!html.includes('Lịch sử thu tiền COD'));
 });
+
+test('invoice viewing and recall permission do not expose shipping management navigation', () => {
+  const html = render(['invoices.view', 'shipping.recall', 'ahamove.manage']);
+  assert(!html.includes('Quản lý đơn ship'));
+  assert(!html.includes('href="/ship-management'));
+  assert(html.includes('AHAMOVE'));
+});
 test('dedicated COD permission exposes COD navigation without shipping', () => {
   const html = render(['internal_cod_collections.manage']);
   assert(html.includes('Quản lý tiền COD'));

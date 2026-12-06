@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_permission
+from app.api.deps import require_any_permission, require_permission
 from app.database import get_db
 from app.models.user import User
 from app.schemas.external_handover import ExternalHandoverBatchRead, ExternalHandoverBatchUpdate
@@ -74,7 +74,7 @@ def list_internal_shipper_assignments(
 def recall_internal_shipper_assignment(
     invoice_id: int,
     payload: InternalShipperRecall,
-    current_user: User = Depends(require_permission("shipping.manage")),
+    current_user: User = Depends(require_any_permission("shipping.manage", "shipping.recall")),
     db: Session = Depends(get_db),
 ):
     return ship_management_service.recall_internal_shipper_assignment(db, invoice_id, payload, current_user)

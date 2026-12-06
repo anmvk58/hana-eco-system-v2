@@ -154,7 +154,7 @@ export function InvoiceDetailPage() {
           <span className="field-hint">Hóa đơn đã được Audit.</span>
           <button className="secondary-button danger-button" type="button" disabled={savingAudit} onClick={() => setAuditAction("rollback")}><RotateCcw size={16}/>Hoàn tác Audit</button>
         </div> : null}
-        {invoice.audit_label === "internal_shipper" && invoice.assigned_shipper_id != null && invoice.status !== "cancelled" && hasPermission("shipping.manage") ? (
+        {invoice.audit_label === "internal_shipper" && invoice.assigned_shipper_id != null && invoice.status !== "cancelled" && (hasPermission("shipping.manage") || hasPermission("shipping.recall")) ? (
           <button className="secondary-button danger-button" type="button" disabled={savingAudit} onClick={() => setAuditAction("recall")}><RotateCcw size={16}/>Thu hồi</button>
         ) : null}
         {!invoice.audit_label && invoice.status === "created" && !hasPermission("invoices.audit") ? (

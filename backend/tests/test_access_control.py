@@ -47,6 +47,49 @@ class AccessControlTests(unittest.TestCase):
     def me(self):
         return self.client.get('/api/auth/me', headers=self.headers).json()['permissions']
 
+    def internal_invoice_for_recall(self, code='HD-RECALL'):
+        from app.models.enums import InvoiceAuditLabel
+        shipper = Shipper(user=User(username='recall_shipper', display_name='Shipper'))
+        invoice = Invoice(code=code, subtotal=100000, total_amount=100000,
+                          assigned_shipper=shipper, audit_label=InvoiceAuditLabel.internal_shipper)
+        self.db.add(invoice)
+        self.db.commit()
+        return invoice
+
+    def test_recall_only_role_cannot_manage_shipping(self):
+        role = service.save_role(self.db, RolePayload(name='Recall only', permission_codes=['invoices.view', 'shipping.recall']))
+        service.save_user(self.db, UserUpdate(role_ids=[role.id]), self.seller, self.admin)
+        invoice = self.internal_invoice_for_recall()
+        self.assertNotIn('shipping.manage', self.me())
+        self.assertEqual(self.client.get(f'/api/invoices/{invoice.id}', headers=self.headers).status_code, 200)
+        for path in ['unaudited-invoices', 'internal-shippers', 'internal-handover-invoices', 'external-handover-batches']:
+            self.assertEqual(self.client.get('/api/ship-management/' + path, headers=self.headers).status_code, 403)
+        response = self.client.post(f'/api/ship-management/internal-handover-invoices/{invoice.id}/recall', headers=self.headers, json={'reason': 'Giao nhầm'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIsNone(response.json()['assigned_shipper_id'])
+        self.assertIsNone(response.json()['audit_label'])
+        self.assertEqual(response.json()['total_amount'], '100000.00')
+
+    def test_recall_permission_revocation_takes_effect_in_existing_session(self):
+        role = service.save_role(self.db, RolePayload(name='Recall', permission_codes=['shipping.recall']))
+        service.save_user(self.db, UserUpdate(role_ids=[role.id]), self.seller, self.admin)
+        invoice = self.internal_invoice_for_recall()
+        service.save_role(self.db, RolePayload(name='Recall', permission_codes=[]), role)
+        response = self.client.post(f'/api/ship-management/internal-handover-invoices/{invoice.id}/recall', headers=self.headers, json={})
+        self.assertEqual(response.status_code, 403)
+        self.db.refresh(invoice)
+        self.assertIsNotNone(invoice.assigned_shipper_id)
+
+    def test_recall_only_permission_respects_cod_settlement_lock(self):
+        from app.models.internal_cod_collection import InternalCodCollectionItem
+        role = service.save_role(self.db, RolePayload(name='Recall', permission_codes=['shipping.recall']))
+        service.save_user(self.db, UserUpdate(role_ids=[role.id]), self.seller, self.admin)
+        invoice = self.internal_invoice_for_recall()
+        self.db.add(InternalCodCollectionItem(session_id=1, invoice_id=invoice.id, invoice_code=invoice.code, cod_amount=100000))
+        self.db.commit()
+        response = self.client.post(f'/api/ship-management/internal-handover-invoices/{invoice.id}/recall', headers=self.headers, json={})
+        self.assertEqual(response.status_code, 409)
+
     def test_create_user_with_shipper_role_can_login_claim_and_deliver(self):
         role = self.db.scalar(select(Role).where(Role.name == INTERNAL_SHIPPER_ROLE_NAME))
         login = self.client.post('/api/auth/login', json={'username': 'admin', 'password': 'admin'})
