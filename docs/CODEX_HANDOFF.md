@@ -83,6 +83,12 @@ Only the Cloudflare Tunnel connector is public-facing. Frontend and API ports ar
 
 ## 4. Implemented and completed
 
+### Provision internal shipper profiles from user administration (2026-12-06)
+
+- Creating a user or assigning the built-in internal-shipper role now provisions the linked Shipper profile within the user-save transaction. Explicit account activation changes synchronize the existing profile status. Profile IDs and delivery history are retained; ordinary user edits do not reactivate a paused profile.
+- Startup repairs only missing profiles for users explicitly assigned the built-in shipper role, respecting account activity and preserving existing profile status/contact details. Permission-only accounts (including administrators) are not enrolled as shippers. This repairs the observed tuanna account created with a shipper role but no profile. No password or schema changes.
+- Verification: all 28 access-control API tests pass on isolated SQLite, including four new regressions for create/login/claim/deliver, role assignment, idempotent legacy repair and activation. Python compilation passes. Live Docker/MySQL login for tuanna confirms a linked profile, HTTP 200 from available/claimed invoice endpoints, and HTTP 403 for user administration. Verification created no live claims or deliveries.
+
 ### Shared external handover batch editor (2026-12-05)
 
 - The existing Ship Ngoai batch-edit popup is now extracted into ExternalHandoverBatchEditModal and shared by /ship-management/external-batches and /ahamove/handed-over. Both screens use the original summary cards, two-column invoice/finance workspace, code scan/add, removal controls, shipping fee, a fixed combined transfer/cash method and both editable payment fields. Removed the separate AHAMOVE editor and its styles. AHAMOVE retains compact Edit/Cancel actions and updates its column after saving.

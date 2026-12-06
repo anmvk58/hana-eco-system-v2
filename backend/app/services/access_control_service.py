@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.deps import permission_codes
 from app.core.permissions import ALL_PERMISSION_CODES, INTERNAL_SHIPPER_ROLE_NAME, PERMISSIONS, SYSTEM_ADMIN_ROLE_NAME
 from app.core.security import hash_password
+from app.models.shipper import Shipper
 from app.models.user import AuthSession, Permission, Role, User
 from app.schemas.access_control import ResetPasswordPayload, RolePayload, UserPayload, UserUpdate
 
@@ -16,6 +17,11 @@ def user_query():
 
 def role_query():
     return select(Role).options(selectinload(Role.permissions))
+
+
+def ensure_internal_shipper_profile(user: User) -> None:
+    if user.shipper is None and any(role.name == INTERNAL_SHIPPER_ROLE_NAME and role.is_system for role in user.roles):
+        user.shipper = Shipper(is_active=user.is_active)
 
 
 def ensure_defaults(db: Session) -> None:
@@ -67,6 +73,13 @@ def ensure_defaults(db: Session) -> None:
         admin.password_hash = hash_password("admin")
     if admin_role not in admin.roles:
         admin.roles.append(admin_role)
+    db.flush()
+    # Repair accounts created from user administration before profile provisioning existed.
+    users_without_profiles = db.scalars(user_query().where(
+        User.roles.any(Role.id == shipper_role.id), ~User.shipper.has(),
+    )).unique().all()
+    for user in users_without_profiles:
+        ensure_internal_shipper_profile(user)
     db.commit()
 
 
@@ -170,6 +183,10 @@ def save_user(db: Session, payload: UserPayload | UserUpdate, user: User | None 
         user.roles = next_roles
     db.add(user)
     try:
+        db.flush()
+        ensure_internal_shipper_profile(user)
+        if user.shipper is not None and "is_active" in changes:
+            user.shipper.is_active = user.is_active
         db.commit()
     except IntegrityError as exc:
         db.rollback()

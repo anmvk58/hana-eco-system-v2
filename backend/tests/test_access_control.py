@@ -9,12 +9,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from app.api.deps import permission_codes
 from app.api.routers import access_control, ahamove, internal_cod_collections, invoices, order_reconciliation, ship_management
+from app.api.routers import shipping as shipping_router
 from app.core.permissions import INTERNAL_SHIPPER_ROLE_NAME, SYSTEM_ADMIN_ROLE_NAME
 from app.core.security import hash_password
 from app.database import get_db
-from app.models import Base, Invoice, InvoiceHistory, Permission, Role, User
+from app.models import Base, Invoice, InvoiceHistory, Permission, Role, Shipper, User
 from app.models.external_handover import ExternalHandoverBatch
-from app.schemas.access_control import RolePayload, UserUpdate
+from app.schemas.access_control import RolePayload, UserPayload, UserUpdate
 from app.services import access_control_service as service
 
 class AccessControlTests(unittest.TestCase):
@@ -30,7 +31,7 @@ class AccessControlTests(unittest.TestCase):
         service.ensure_defaults(self.db)
         self.admin = self.db.scalar(select(User).where(User.username == 'admin'))
         app = FastAPI()
-        for router in (access_control.router, ahamove.router, internal_cod_collections.router, invoices.router, order_reconciliation.router, ship_management.router):
+        for router in (access_control.router, ahamove.router, internal_cod_collections.router, invoices.router, order_reconciliation.router, ship_management.router, shipping_router.router):
             app.include_router(router, prefix='/api')
         app.dependency_overrides[get_db] = lambda: self.db
         self.client = TestClient(app)
@@ -45,6 +46,73 @@ class AccessControlTests(unittest.TestCase):
 
     def me(self):
         return self.client.get('/api/auth/me', headers=self.headers).json()['permissions']
+
+    def test_create_user_with_shipper_role_can_login_claim_and_deliver(self):
+        role = self.db.scalar(select(Role).where(Role.name == INTERNAL_SHIPPER_ROLE_NAME))
+        login = self.client.post('/api/auth/login', json={'username': 'admin', 'password': 'admin'})
+        admin_headers = {'Authorization': 'Bearer ' + login.json()['access_token']}
+        created = self.client.post('/api/users', headers=admin_headers, json={
+            'username': 'new_shipper', 'display_name': 'Shipper mới', 'password': 'test-password', 'role_ids': [role.id],
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertIsNotNone(created.json()['shipper_id'])
+        login = self.client.post('/api/auth/login', json={'username': 'new_shipper', 'password': 'test-password'})
+        self.assertEqual(login.status_code, 200)
+        headers = {'Authorization': 'Bearer ' + login.json()['access_token']}
+        self.assertEqual(self.client.get('/api/shipping/available-invoices', headers=headers).status_code, 200)
+        invoice = Invoice(code='HD-NEW-SHIPPER', subtotal=100000, total_amount=100000)
+        self.db.add(invoice)
+        self.db.commit()
+        claimed = self.client.post('/api/shipping/claim', headers=headers, json={'invoice_ids': [invoice.id]})
+        self.assertEqual(claimed.status_code, 200, claimed.text)
+        self.assertEqual(claimed.json()[0]['assigned_shipper_id'], created.json()['shipper_id'])
+        delivered = self.client.post(f'/api/shipping/invoices/{invoice.id}/delivered', headers=headers)
+        self.assertEqual(delivered.status_code, 200, delivered.text)
+        self.assertEqual(delivered.json()['status'], 'completed')
+        self.assertEqual(self.client.get('/api/users', headers=headers).status_code, 403)
+
+    def test_adding_shipper_role_provisions_profile_without_changing_password(self):
+        role = self.db.scalar(select(Role).where(Role.name == INTERNAL_SHIPPER_ROLE_NAME))
+        password_hash = self.seller.password_hash
+        service.save_user(self.db, UserUpdate(role_ids=[role.id]), self.seller, self.admin)
+        self.assertIsNotNone(self.seller.shipper)
+        self.assertTrue(self.seller.shipper.is_active)
+        self.assertEqual(self.seller.password_hash, password_hash)
+        profile_id = self.seller.shipper.id
+        service.save_user(self.db, UserUpdate(display_name='Đổi tên'), self.seller, self.admin)
+        self.assertEqual(self.seller.shipper.id, profile_id)
+        service.save_user(self.db, UserUpdate(role_ids=[]), self.seller, self.admin)
+        self.assertEqual(self.seller.shipper.id, profile_id)  # Keep delivery history.
+        self.assertEqual(self.client.get('/api/shipping/available-invoices', headers=self.headers).status_code, 403)
+
+    def test_startup_repairs_missing_profiles_once_and_preserves_disabled_profiles(self):
+        role = self.db.scalar(select(Role).where(Role.name == INTERNAL_SHIPPER_ROLE_NAME))
+        legacy = User(username='legacy_shipper', display_name='Legacy', password_hash=hash_password('test-password'), roles=[role])
+        paused = User(username='paused_shipper', display_name='Paused', roles=[role], shipper=Shipper(phone='0900000000', note='Giữ nguyên', is_active=False))
+        self.db.add_all([legacy, paused])
+        self.db.commit()
+        password_hash = legacy.password_hash
+        service.ensure_defaults(self.db)
+        self.assertTrue(legacy.shipper.is_active)
+        profile_id = legacy.shipper.id
+        service.ensure_defaults(self.db)
+        self.assertEqual(legacy.shipper.id, profile_id)
+        self.assertEqual(legacy.password_hash, password_hash)
+        self.assertFalse(paused.shipper.is_active)
+        self.assertEqual(paused.shipper.phone, '0900000000')
+        self.assertEqual(paused.shipper.note, 'Giữ nguyên')
+        self.assertIsNone(self.admin.shipper)  # Admin permissions alone do not imply a shipper role.
+
+    def test_user_activation_keeps_shipper_activation_in_sync(self):
+        role = self.db.scalar(select(Role).where(Role.name == INTERNAL_SHIPPER_ROLE_NAME))
+        user = service.save_user(self.db, UserPayload(username='inactive_shipper', display_name='Inactive', password='test-password', is_active=False, role_ids=[role.id]))
+        self.assertFalse(user.shipper.is_active)
+        service.save_user(self.db, UserUpdate(is_active=True), user, self.admin)
+        self.assertTrue(user.shipper.is_active)
+        profile_id = user.shipper.id
+        service.save_user(self.db, UserUpdate(is_active=False), user, self.admin)
+        self.assertFalse(user.shipper.is_active)
+        self.assertEqual(user.shipper.id, profile_id)
 
     def grant_retail_orders(self):
         role = service.save_role(self.db, RolePayload(name='Retail orders', permission_codes=['retail_orders.manage']))
